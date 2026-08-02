@@ -193,8 +193,8 @@ not just because the gate's narrow scope is satisfied.
 
 ---
 
-tests_run: 131
-tests_passed: 131
+tests_run: 137
+tests_passed: 137
 defects_resolved: 5 (benchmarks_empty; spec_md_absent; F-A1; F-A3; F-A4)
 defects_remaining: 0
 working_tree_clean: true

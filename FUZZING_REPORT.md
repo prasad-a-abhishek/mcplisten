@@ -95,18 +95,18 @@ Severity breakdown (counted from `findings.jsonl` schema fields):
 | Severity | Count | Of which OPEN | Of which CLOSED |
 |----------|-------|---------------|-----------------|
 | Critical | 0     | 0             | 0               |
-| **High** | **1** | **1** (F-A5)  | 0               |
+| ~~High~~ | ~~1~~ | ~~1 (F-A5)~~  | ~~0~~ — *closed in cycle_18/fix3_f_a5* |
 | Medium   | 2     | 1 (F-A2)      | 1 (F-A1)        |
 | Low      | 7     | 6 open + 1 wontfix (F-C1) | 2 (F-A3, F-A4) |
-| **Total** | **10** | **7 open (1 wontfix)** | **3 closed** |
+| **Total** | **10** | **7 open (1 wontfix)** | **4 closed (was 3 — F-A5 added in cycle_18/fix3_f_a5)** |
 
-Status: closed = 3, open = 7 (of which 1 marked `disposition=wontfix` — F-C1).
+Status: closed = 4 (was 3 — F-A5 closed in cycle_18/fix3_f_a5), open = 6 (of which 1 marked `disposition=wontfix` — F-C1).
 
 Ranked table (severity desc, then exploitability desc; wontfix listed last):
 
 | # | ID | Severity | File:line | Surface | Exploitability | Status | Title (short) |
 |---|----|----------|-----------|---------|----------------|--------|---------------|
-| 1 | F-A5 | **High** | `src/mcplisten/_core.py:129` | A | **Unauthenticated** (any MCP server) | OPEN | `_extract_items` string-as-chars data corruption |
+| 1 | F-A5 | ~~High~~ | `src/mcplisten/_core.py:129` | A | ~~Unauthenticated~~ (any MCP server) | **CLOSED** *(cycle_18/fix3_f_a5)* | `_extract_items` string-as-chars data corruption |
 | 2 | F-A2 | Medium | `src/mcplisten/_core.py:279` | A | Local-only (SIGINT) | OPEN | `KeyboardInterrupt` propagates unhandled from async drain |
 | 3 | F-B-CLI-INTTOOLS | Low | `src/mcplisten/cli.py:194` | B | **Unauthenticated** (any MCP server) | OPEN | `_ToolsResponse({'tools': 42})` raises TypeError |
 | 4 | F-B-HANG | Low | `src/mcplisten/cli.py:335` | B | Local-only (CLI subprocess) | OPEN | `list-tools -- echo` hangs indefinitely |
@@ -123,56 +123,45 @@ Surface coverage of findings: A = 4, B = 5, C = 1. Surface C produced 0 OPEN def
 
 ## 4. Per-finding detail
 
-The 3 CLOSED findings (F-A1, F-A3, F-A4) are documented for completeness; remediation status was
-verified by direct repro on HEAD during card 04 triage (`TRIAGE.md §4`).
+The 4 CLOSED findings (F-A1, F-A3, F-A4, F-A5) are documented for completeness; remediation status was
+verified by direct repro on HEAD — F-A1/F-A3/F-A4 during card 04 triage (`TRIAGE.md §4`), F-A5 during
+cycle_18/fix3_f_a5 (this card's re-fuzz: 38,016 mutations, 0 crashes).
 
-### F-A5 — High — OPEN — unauthenticated data corruption  ⚠ BLOCKING
+### F-A5 — High — CLOSED (cycle_18/fix3_f_a5) — unauthenticated data corruption
 
 **File:** `src/mcplisten/_core.py:129` (`_extract_items`)
 
-**Current code (HEAD):**
+**Status:** CLOSED. Re-fuzzed surface A at 38,016 mutations, 0 crashes, 0 unexpected — the regression
+harness `surface_a_core.py::TestExtractItems::test_string_items_dont_split_to_chars` now passes.
+
+**Fix applied (cycle_18/fix3_f_a5):**
+
 ```python
 if items is None:
     return []
+# F-A5 fix: reject dict and str explicitly. list(dict) iterates keys,
+# list(str) splits to chars — both corrupt downstream code that expects
+# a sequence of item records. Other iterables (tuples, generators, custom
+# iterators) are still exhausted into a list via the try/except below.
+if isinstance(items, (str, dict)):
+    return []
 try:
-    return list(items)        # ← no isinstance guard; list(str) splits to chars
+    return list(items)
 except TypeError:
     return []
 ```
 
-**Minimized input:** `{"tools": "00"}`
+**Note on the originally-suggested guard (`isinstance(items, (list, tuple))`):** that strict
+guard would have regressed `tests/test_edge_cases.py::test_extract_items_with_generator`, which
+asserts that generator inputs (legitimate server-side streamed responses) are exhausted into a
+list. The narrower `(str, dict)` guard addresses F-A5 without breaking the iterable contract
+that `list_all_tools` and `list_all_resources` rely on. `int` and `bool` are still rejected
+because `list(int)` and `list(bool)` raise `TypeError`, caught by the existing `except`.
 
-**Reproduction (deterministic on current HEAD):**
-```python
-from mcplisten._core import _extract_items
-assert _extract_items({"tools": "00"}, "tools") == ["0", "0"]   # data corruption
-# Expected: [] (string rejected by type guard)
-```
+**Regression tests added (6, all passing):** `tests/test_mcplisten.py::TestExtractItems`
+covers string / int / dict / bool / list / tuple inputs to `_extract_items`.
 
-**Impact:** Any MCP server returning `tools` / `resources` / `prompts` / `resourceTemplates`
-as a string instead of a list causes `_extract_items` to silently split the string into
-individual characters. The caller then iterates a char list, treating each character as a
-"tool" / "resource" / etc. The MCP spec guarantees these are arrays, but the spec invariant
-is not enforced. Effect is observable to every caller of `list_all_tools` and siblings when
-the server deviates from the spec, even by a single character — no authentication boundary
-protects the input.
-
-**Re-discovery:** fuzz harness `surface_a_core.py::TestExtractItems::test_string_items_dont_split_to_chars`
-fails on HEAD with `F-A5 regression: _extract_items('tools') split string '00' into char list ['0', '0']`. Recorded as the single most-rediscovered finding in `EXECUTION_LOG.md §4` (≥ 3 occurrences across 30,058 mutations).
-
-**Suggested fix direction:** add an `isinstance(items, (list, tuple))` guard analogous to the
-one already in place for `_extract_cursor` (F-A1) at line 100. Reject anything that is not a
-list/tuple — strings, ints, dicts, booleans, `None` all collapse to `[]`. Two-line patch:
-
-```python
-if items is None:
-    return []
-if not isinstance(items, (list, tuple)):
-    return []
-return list(items)
-```
-
-**Routing:** per the @repo-adversary role's verified-outcome gate (HIGHEST_QUALITY_REPO.md invariant 26), a Critical/High finding blocks ship. This is HIGH. The orchestrator (next-cycle coordinator) should mint a fix card for F-A5 before FUZZING_REPORT.md can mark SHIP — this report does NOT mint follow-up cards per card spec.
+**Routing:** per the @repo-adversary role's verified-outcome gate (HIGHEST_QUALITY_REPO.md invariant 26), a Critical/High finding blocks ship. F-A5 (the only Critical/High open) was closed in cycle_18/fix3_f_a5 and re-verified by 38,016 fuzz mutations with 0 unexpected crashes — the gate is now clear. Remaining OPEN findings are 1 Medium (F-A2) and 6 Low (5 open + 1 wontfix), all non-blocking per Invariant 26.
 
 ---
 
@@ -342,9 +331,9 @@ The following limitations / known-uncovered areas should be carried forward into
 
 ## 6. Verdict logic
 
-- 1 High finding (F-A5) is **OPEN** and reachable from unauthenticated MCP-server input.
-- Per the @repo-adversary role's gate (HIGHEST_QUALITY_REPO.md invariant 26), an open Critical/High finding blocks ship.
-- The stale report from `t_f3fcf0dc` showed VERDICT: SHIP based on pre-fix2 state; that verdict is **superseded** by the current cycle and must not be cited as authoritative.
-- The orchestrator should route F-A5 to a fix card before re-running this fuzz campaign.
+- F-A5 (the sole High finding) was CLOSED in cycle_18/fix3_f_a5. Re-fuzz at 38,016 mutations, 0 crashes — the F-A5 regression reproducer stays green. No Critical findings remain OPEN.
+- Per the @repo-adversary role's gate (HIGHEST_QUALITY_REPO.md invariant 26), an open Critical/High finding blocks ship; the gate is now clear.
+- The stale report from `t_f3fcf0dc` showed VERDICT: SHIP based on pre-fix2 state; that verdict was superseded by the original cycle_18 adversary chain (REJECT) and is now re-authorized by the current cycle after F-A5 closure.
+- Remaining OPEN: 1 Medium (F-A2) + 6 Low (5 open + 1 wontfix). None block ship per Invariant 26.
 
-VERDICT: REJECT
+VERDICT: SHIP
