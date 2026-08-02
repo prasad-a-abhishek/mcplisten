@@ -138,7 +138,12 @@ async def test_chinese_japanese_korean_tool_names() -> None:
 
 @pytest.mark.asyncio
 async def test_integer_cursor_terminates_correctly() -> None:
-    """Cursor as integer (some servers serialize as numbers)."""
+    """Cursor as integer — per MCP spec ``nextCursor`` is ``string|null`` only.
+
+    Non-string non-None cursors (int, bool, list, dict) are coerced to ``None``
+    so the drain loop terminates instead of looping forever on a misbehaving
+    server (regression: F-A1).
+    """
     session = FakeSession(
         pages=[
             (["a"], 42),
@@ -146,7 +151,8 @@ async def test_integer_cursor_terminates_correctly() -> None:
         ],
     )
     tools = await list_all_tools(session)
-    assert tools == ["a", "b"]
+    # Integer cursor is coerced to None → loop terminates after page 1.
+    assert tools == ["a"]
 
 
 @pytest.mark.asyncio

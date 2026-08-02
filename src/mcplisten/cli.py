@@ -191,32 +191,40 @@ class _ToolsResponse:
     __slots__ = ("tools", "next_cursor")
 
     def __init__(self, result: dict[str, Any]) -> None:
-        self.tools = list(result.get("tools", []))
-        self.next_cursor = result.get("nextCursor")
+        # ``or []`` handles the ``tools: None`` case (regression: F-A3).
+        # ``isinstance(c, str)`` rejects non-string cursors per MCP spec
+        # (``nextCursor`` is ``string|null`` only) — coerces them to ``None``
+        # so the drain loop terminates (regression: F-A4).
+        self.tools = list(result.get("tools") or [])
+        c = result.get("nextCursor")
+        self.next_cursor = c if isinstance(c, str) else None
 
 
 class _ResourcesResponse:
     __slots__ = ("resources", "next_cursor")
 
     def __init__(self, result: dict[str, Any]) -> None:
-        self.resources = list(result.get("resources", []))
-        self.next_cursor = result.get("nextCursor")
+        self.resources = list(result.get("resources") or [])
+        c = result.get("nextCursor")
+        self.next_cursor = c if isinstance(c, str) else None
 
 
 class _PromptsResponse:
     __slots__ = ("prompts", "next_cursor")
 
     def __init__(self, result: dict[str, Any]) -> None:
-        self.prompts = list(result.get("prompts", []))
-        self.next_cursor = result.get("nextCursor")
+        self.prompts = list(result.get("prompts") or [])
+        c = result.get("nextCursor")
+        self.next_cursor = c if isinstance(c, str) else None
 
 
 class _ResourceTemplatesResponse:
     __slots__ = ("resource_templates", "next_cursor")
 
     def __init__(self, result: dict[str, Any]) -> None:
-        self.resource_templates = list(result.get("resourceTemplates", []))
-        self.next_cursor = result.get("nextCursor")
+        self.resource_templates = list(result.get("resourceTemplates") or [])
+        c = result.get("nextCursor")
+        self.next_cursor = c if isinstance(c, str) else None
 
 
 # ----------------------------------------------------------------------

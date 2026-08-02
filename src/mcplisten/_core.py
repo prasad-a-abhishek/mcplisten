@@ -90,15 +90,23 @@ def _extract_cursor(response: Any) -> str | None:
     1. ``response.next_cursor`` — MCP Python SDK Pydantic model.
     2. ``response["next_cursor"]`` or ``response["nextCursor"]`` — dict forms.
     3. ``response.nextCursor`` — camelCase attribute (some SDK builds).
+
+    Per the MCP spec, ``nextCursor`` is either a ``string`` or ``null``. Any
+    non-string non-None value (e.g. ``int``, ``bool``, ``list``, ``dict``) is
+    coerced to ``None`` so the drain loop terminates instead of looping
+    forever on a misbehaving server (regression: F-A1).
     """
     cur = getattr(response, "next_cursor", None)
     if cur is not None:
-        return cur
+        return cur if isinstance(cur, str) else None
     if isinstance(response, dict):
-        cur = response.get("nextCursor") or response.get("next_cursor")
+        cur = response.get("nextCursor")
+        if cur is None:
+            cur = response.get("next_cursor")
         if cur is not None:
-            return cur
-    return getattr(response, "nextCursor", None)
+            return cur if isinstance(cur, str) else None
+    cur = getattr(response, "nextCursor", None)
+    return cur if isinstance(cur, str) else None
 
 
 def _extract_items(response: Any, attr: str) -> list[Any]:

@@ -1027,6 +1027,62 @@ def test_extract_cursor_returns_none_when_absent() -> None:
     assert _extract_cursor(_Response("tools", [], None)) is None
 
 
+# ----------------------------------------------------------------------
+# Regression tests — F-A1: non-string cursors coerced to None
+# ----------------------------------------------------------------------
+
+
+def test_extract_cursor_rejects_int_attribute() -> None:
+    """F-A1 regression: int cursor → None (per MCP spec, cursor is string|null)."""
+    resp = type("R", (), {})()
+    object.__setattr__(resp, "next_cursor", 42)
+    assert _extract_cursor(resp) is None
+
+
+def test_extract_cursor_rejects_bool_attribute() -> None:
+    """F-A1 regression: bool cursor → None (False was previously returned, infinite-loop bait)."""
+    resp = type("R", (), {})()
+    object.__setattr__(resp, "next_cursor", False)
+    assert _extract_cursor(resp) is None
+
+
+def test_extract_cursor_rejects_list_attribute() -> None:
+    """F-A1 regression: list cursor → None."""
+    resp = type("R", (), {})()
+    object.__setattr__(resp, "next_cursor", [])
+    assert _extract_cursor(resp) is None
+
+
+def test_extract_cursor_rejects_int_dict_value() -> None:
+    """F-A1 regression: int nextCursor in dict → None."""
+    assert _extract_cursor({"nextCursor": 0}) is None
+    assert _extract_cursor({"next_cursor": 123}) is None
+
+
+def test_extract_cursor_rejects_int_camelcase_attribute() -> None:
+    """F-A1 regression: int nextCursor attr → None."""
+    resp = type("R", (), {})()
+    object.__setattr__(resp, "nextCursor", 7)
+    assert _extract_cursor(resp) is None
+
+
+def test_extract_cursor_preserves_empty_string() -> None:
+    """Empty-string cursor is still a valid string per MCP spec — must NOT be coerced.
+
+    The original `or`-fallback treated `""` as falsy and skipped it; the new
+    `is None`-check preserves it.
+    """
+    assert _extract_cursor({"nextCursor": ""}) == ""
+
+
+def test_extract_cursor_preserves_valid_string() -> None:
+    """Sanity: a normal string cursor still returns the string verbatim."""
+    assert _extract_cursor({"nextCursor": "abc"}) == "abc"
+    resp = type("R", (), {})()
+    object.__setattr__(resp, "next_cursor", "xyz")
+    assert _extract_cursor(resp) == "xyz"
+
+
 def test_extract_items_attribute_form() -> None:
     resp = _Response("tools", ["a", "b"], None)
     assert _extract_items(resp, "tools") == ["a", "b"]
@@ -1142,3 +1198,78 @@ def _write_paginating_server() -> Path:
     server_path = Path("/tmp/mcplisten_test_server.py")
     server_path.write_text(PAGINATING_SERVER_PY, encoding="utf-8")
     return server_path
+
+
+# ----------------------------------------------------------------------
+# Regression tests — F-A3 + F-A4: CLI response classes handle malformed input
+# ----------------------------------------------------------------------
+
+
+def test_tools_response_handles_none_items() -> None:
+    """F-A3 regression: ``tools: None`` must not raise — ``list(None)`` would.
+
+    Imports the private CLI response class to test the contract directly.
+    """
+    from mcplisten.cli import _ToolsResponse
+
+    resp = _ToolsResponse({"tools": None, "nextCursor": None})
+    assert resp.tools == []
+    assert resp.next_cursor is None
+
+
+def test_tools_response_handles_zero_items() -> None:
+    """F-A3 regression: ``tools: 0`` is also falsy — treated as empty list."""
+    from mcplisten.cli import _ToolsResponse
+
+    resp = _ToolsResponse({"tools": 0, "nextCursor": None})
+    assert resp.tools == []
+
+
+def test_tools_response_handles_empty_string_items() -> None:
+    """F-A3 regression: ``tools: ""`` is falsy — treated as empty list, not iterated."""
+    from mcplisten.cli import _ToolsResponse
+
+    resp = _ToolsResponse({"tools": "", "nextCursor": None})
+    assert resp.tools == []
+
+
+def test_tools_response_rejects_int_cursor() -> None:
+    """F-A4 regression: int ``nextCursor`` is coerced to None."""
+    from mcplisten.cli import _ToolsResponse
+
+    resp = _ToolsResponse({"tools": [], "nextCursor": 0})
+    assert resp.next_cursor is None
+    assert resp.tools == []
+
+
+def test_resources_response_handles_none_items() -> None:
+    """F-A3 regression for the resources response class."""
+    from mcplisten.cli import _ResourcesResponse
+
+    resp = _ResourcesResponse({"resources": None, "nextCursor": "next"})
+    assert resp.resources == []
+    assert resp.next_cursor == "next"
+
+
+def test_resources_response_rejects_bool_cursor() -> None:
+    """F-A4 regression for the resources response class."""
+    from mcplisten.cli import _ResourcesResponse
+
+    resp = _ResourcesResponse({"resources": [], "nextCursor": False})
+    assert resp.next_cursor is None
+
+
+def test_prompts_response_handles_none_items() -> None:
+    """F-A3 regression for the prompts response class."""
+    from mcplisten.cli import _PromptsResponse
+
+    resp = _PromptsResponse({"prompts": None, "nextCursor": None})
+    assert resp.prompts == []
+
+
+def test_resource_templates_response_rejects_list_cursor() -> None:
+    """F-A4 regression for the resource_templates response class."""
+    from mcplisten.cli import _ResourceTemplatesResponse
+
+    resp = _ResourceTemplatesResponse({"resourceTemplates": [], "nextCursor": []})
+    assert resp.next_cursor is None
