@@ -1,0 +1,1 @@
+{"_comment": "Three pages — page 1 has cursor, page 2 has cursor, page 3 terminates with null. End-to-end happy path.", "pages": [{"tools": [{"name": "alpha"}, {"name": "beta"}], "nextCursor": "c1"}, {"tools": [{"name": "gamma"}], "nextCursor": "c2"}, {"tools": [{"name": "delta"}], "nextCursor": null}]}

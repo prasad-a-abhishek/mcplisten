@@ -1,0 +1,1 @@
+{"_description": "Async fetch_page raises KeyboardInterrupt mid-drain — should propagate cleanly, not be swallowed.", "pages": [{"tools": [{"name": "a"}], "nextCursor": "c1"}, {"_raise": "KeyboardInterrupt"}, {"tools": [{"name": "b"}], "nextCursor": null}]}

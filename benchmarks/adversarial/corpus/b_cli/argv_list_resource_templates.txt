@@ -1,0 +1,1 @@
+list-resource-templates -- bash -c exit

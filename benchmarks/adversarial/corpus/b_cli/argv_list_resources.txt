@@ -1,0 +1,1 @@
+list-resources -- cat /etc/hostname

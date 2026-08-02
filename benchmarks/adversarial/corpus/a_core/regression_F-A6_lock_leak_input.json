@@ -1,0 +1,1 @@
+{"_description": "A sequence of pages that each create a new client object — _locks dict grows by 1 per page.", "pages": [{"tools": [{"name": "t1"}], "nextCursor": "c1"}, {"tools": [{"name": "t2"}], "nextCursor": "c2"}, {"tools": [{"name": "t3"}], "nextCursor": null}]}
