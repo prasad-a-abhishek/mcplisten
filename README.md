@@ -42,6 +42,10 @@ python3 benchmarks/run_benchmark.py
 **Benchmark environment:** Python 3.11.15, Linux x86_64 (kernel 6.12.67), 4 vCPU.
 *Note: mcplisten has no direct competitor — the MCP Python SDK itself does not provide `list_all_*` helpers (see [modelcontextprotocol/python-sdk#2556](https://github.com/modelcontextprotocol/python-sdk/issues/2556)).*
 
+## Test Status
+
+The repository ships with a **116-test** pytest suite covering every spec acceptance criterion (22/22), concurrent-call safety, unicode round-trip, dict-shaped and pydantic-shaped responses, CLI end-to-end against a fake paginating stdio server, and zero-dependency enforcement. Run `pytest tests/ -q` to reproduce (≈1 second).
+
 ## Why mcplisten?
 
 The MCP Python SDK's `ClientSession.list_tools(cursor=...)` accepts a cursor parameter but requires callers to manually loop across pages. MCP gateways, Claude Code, Cursor, and the Inspector CLI all shipped with this single-page limitation — silently losing tools when servers register more tools than fit in one page.
