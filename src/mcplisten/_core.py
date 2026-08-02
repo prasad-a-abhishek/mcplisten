@@ -126,6 +126,12 @@ def _extract_items(response: Any, attr: str) -> list[Any]:
         items = response.get(camel)
     if items is None:
         return []
+    # F-A5 fix: reject dict and str explicitly. list(dict) iterates keys,
+    # list(str) splits to chars — both corrupt downstream code that expects
+    # a sequence of item records. Other iterables (tuples, generators, custom
+    # iterators) are still exhausted into a list via the try/except below.
+    if isinstance(items, (str, dict)):
+        return []
     try:
         return list(items)
     except TypeError:

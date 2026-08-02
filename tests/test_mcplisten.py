@@ -1103,6 +1103,36 @@ def test_extract_items_camelcase_fallback() -> None:
     assert _extract_items(resp, "resource_templates") == [{"name": "t1"}]
 
 
+class TestExtractItems:
+    """F-A5 regression: _extract_items must reject non-list/tuple inputs.
+
+    Before fix: a string items field was silently split into a char list
+    (data corruption: {"tools": "00"} -> ["0", "0"]).
+    After fix: any non-list/tuple value collapses to [].
+    """
+
+    def test_extract_items_rejects_string(self) -> None:
+        # F-A5: string items must NOT be split to chars.
+        assert _extract_items({"tools": "00"}, "tools") == []
+
+    def test_extract_items_rejects_int(self) -> None:
+        assert _extract_items({"tools": 42}, "tools") == []
+
+    def test_extract_items_rejects_dict(self) -> None:
+        assert _extract_items({"tools": {"a": 1}}, "tools") == []
+
+    def test_extract_items_rejects_bool(self) -> None:
+        assert _extract_items({"tools": True}, "tools") == []
+
+    def test_extract_items_accepts_list(self) -> None:
+        sentinel = [{"name": "x"}, {"name": "y"}]
+        assert _extract_items({"tools": sentinel}, "tools") == sentinel
+
+    def test_extract_items_accepts_tuple(self) -> None:
+        sentinel = ({"name": "x"}, {"name": "y"})
+        assert _extract_items({"tools": sentinel}, "tools") == list(sentinel)
+
+
 def test_to_camel_conversion() -> None:
     assert _to_camel("tools") == "tools"
     assert _to_camel("resource_templates") == "resourceTemplates"
