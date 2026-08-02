@@ -44,7 +44,9 @@ python3 benchmarks/run_benchmark.py
 
 ## Test Status
 
-The repository ships with a **116-test** pytest suite covering every spec acceptance criterion (22/22), concurrent-call safety, unicode round-trip, dict-shaped and pydantic-shaped responses, CLI end-to-end against a fake paginating stdio server, and zero-dependency enforcement. Run `pytest tests/ -q` to reproduce (≈1 second).
+The repository ships with a **131-test** pytest suite covering every spec acceptance criterion (22/22), concurrent-call safety, unicode round-trip, dict-shaped and pydantic-shaped responses, CLI end-to-end against a fake paginating stdio server, and zero-dependency enforcement. Run `pytest tests/ -q` to reproduce (≈1 second).
+
+**Spec:** see [spec.md](./spec.md) for the canonical 22-acceptance-criteria contract that drives the test suite.
 
 ## Why mcplisten?
 
